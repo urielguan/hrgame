@@ -1,0 +1,2646 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project: AI-Core 【智能引擎底座】 — 官易如个人交互简历</title>
+  <meta name="description" content="由 AI 实时驱动的互动沙盘 - 官易如 (AI 产品经理/项目经理) 的个人游戏化交互式简历，体验 AI 资产量产、NPC 觉醒及端云协同优化。">
+  
+  <!-- 引入像素字体，若离线则 fallback 到 monospace -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+  
+  <!-- 引入 Google model-viewer 模块支持 3D GLB 资产交互 -->
+  <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.4.0/model-viewer.min.js"></script>
+  
+  <style>
+    /* CSS 重置与基础样式 */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    body {
+      background-color: #06060a;
+      color: #00ff66;
+      font-family: 'Press Start 2P', 'Consolas', 'Courier New', monospace;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    /* CRT 屏幕微弱闪烁及扫描线效果 */
+    body::after {
+      content: " ";
+      display: block;
+      position: absolute;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      right: 0;
+      background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), 
+                  linear-gradient(90deg, rgba(255, 0, 0, 0.05), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.05));
+      background-size: 100% 4px, 6px 100%;
+      z-index: 99999;
+      pointer-events: none;
+      animation: crt-flicker 0.15s infinite;
+    }
+
+    /* 暗角效果 (Vignette) */
+    .crt-vignette {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      box-shadow: inset 0 0 100px rgba(0,0,0,0.8);
+      z-index: 99998;
+      pointer-events: none;
+    }
+
+    @keyframes crt-flicker {
+      0% { opacity: 0.985; }
+      50% { opacity: 1; }
+      100% { opacity: 0.99; }
+    }
+
+    /* 游戏主容器：1200x750 视口，在任意屏幕等比例缩放居中 */
+    #viewport {
+      width: 1200px;
+      height: 750px;
+      position: relative;
+      background-color: #090a0f;
+      border: 6px double #00ff66;
+      box-shadow: 0 0 30px rgba(0, 255, 102, 0.2);
+      transform-origin: center center;
+      overflow: hidden;
+    }
+
+    /* 背景 Canvas 渲染粒子、网格、流光 */
+    #bg-canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    /* 前端界面图层容器 */
+    .screen-layer {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 10;
+      display: none;
+      flex-direction: column;
+      padding: 30px;
+    }
+
+    .screen-layer.active {
+      display: flex;
+    }
+
+    /* 像素 UI 按钮设计 */
+    .btn-pixel {
+      background-color: #002200;
+      color: #00ff66;
+      border: 3px solid #00ff66;
+      font-family: inherit;
+      font-size: 11px;
+      padding: 12px 24px;
+      cursor: pointer;
+      outline: none;
+      box-shadow: 0 0 8px rgba(0, 255, 102, 0.3);
+      position: relative;
+      text-transform: uppercase;
+      transition: all 0.1s ease;
+    }
+
+    .btn-pixel:hover {
+      background-color: #00ff66;
+      color: #090a0f;
+      box-shadow: 0 0 15px #00ff66;
+    }
+
+    .btn-pixel:active {
+      transform: scale(0.95);
+    }
+
+    .btn-purple {
+      background-color: #220033;
+      color: #bc00dd;
+      border-color: #bc00dd;
+      box-shadow: 0 0 8px rgba(188, 0, 221, 0.3);
+    }
+
+    .btn-purple:hover {
+      background-color: #bc00dd;
+      color: #090a0f;
+      box-shadow: 0 0 15px #bc00dd;
+    }
+
+    .btn-amber {
+      background-color: #221100;
+      color: #ffaa00;
+      border-color: #ffaa00;
+      box-shadow: 0 0 8px rgba(255, 170, 0, 0.3);
+    }
+
+    .btn-amber:hover {
+      background-color: #ffaa00;
+      color: #090a0f;
+      box-shadow: 0 0 15px #ffaa00;
+    }
+
+    .btn-disabled {
+      border-color: #555555;
+      color: #555555;
+      background-color: #111111;
+      cursor: not-allowed;
+      box-shadow: none;
+      pointer-events: none;
+    }
+
+    /* BOOT 终端屏幕 */
+    #boot-screen {
+      justify-content: flex-start;
+      background-color: #050508;
+    }
+
+    .terminal-console {
+      flex: 1;
+      overflow-y: auto;
+      font-size: 12px;
+      line-height: 1.6;
+      color: #00ff66;
+      margin-bottom: 20px;
+      padding-right: 10px;
+    }
+
+    .terminal-line {
+      margin-bottom: 6px;
+      white-space: pre-wrap;
+    }
+
+    .terminal-input-line {
+      display: flex;
+      align-items: center;
+      margin-top: 15px;
+    }
+
+    .cursor {
+      display: inline-block;
+      width: 8px;
+      height: 14px;
+      background-color: #00ff66;
+      margin-left: 5px;
+      animation: blink 0.8s infinite;
+    }
+
+    @keyframes blink {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0; }
+    }
+
+    /* INTRO 飞船起航屏幕 */
+    #intro-screen {
+      justify-content: space-between;
+      align-items: center;
+      background-color: #000003;
+    }
+
+    .intro-header {
+      font-size: 14px;
+      text-align: center;
+      color: #bc00dd;
+      text-shadow: 0 0 8px #bc00dd;
+      margin-top: 20px;
+      letter-spacing: 2px;
+    }
+
+    .intro-skip {
+      margin-bottom: 30px;
+      z-index: 100;
+    }
+
+    /* CONSOLE 主控制台屏幕 */
+    #console-screen {
+      padding: 20px;
+      justify-content: space-between;
+    }
+
+    /* 控制台顶部状态栏 */
+    .console-header {
+      height: 45px;
+      border-bottom: 3px solid #00ff66;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 10px;
+      font-size: 10px;
+    }
+
+    .status-light-group {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .status-light {
+      width: 10px;
+      height: 10px;
+      background-color: #ff3333;
+      box-shadow: 0 0 8px #ff3333;
+      border-radius: 50%;
+      animation: light-pulse 1s infinite alternate;
+    }
+
+    .status-light.active {
+      background-color: #00ff66;
+      box-shadow: 0 0 8px #00ff66;
+      animation: none;
+    }
+
+    @keyframes light-pulse {
+      from { opacity: 0.4; }
+      to { opacity: 1; }
+    }
+
+    .progress-bar-container {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .progress-bar {
+      width: 200px;
+      height: 14px;
+      border: 2px solid #00ff66;
+      padding: 1px;
+      background-color: #001100;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background-color: #bc00dd;
+      box-shadow: 0 0 8px #bc00dd;
+      transition: width 0.4s ease;
+    }
+
+    /* 控制台主体布局 */
+    .console-body {
+      display: flex;
+      flex: 1;
+      margin: 20px 0;
+      gap: 20px;
+      min-height: 0; /* 允许子元素滚动 */
+    }
+
+    /* 左侧：操作员 NPC 面板 */
+    .operator-panel {
+      width: 320px;
+      border: 3px solid #bc00dd;
+      background-color: rgba(10, 5, 20, 0.85);
+      display: flex;
+      flex-direction: column;
+      padding: 15px;
+      box-shadow: 0 0 15px rgba(188, 0, 221, 0.15);
+    }
+
+    .operator-avatar-box {
+      width: 100%;
+      height: 150px;
+      border: 3px double #00ff66;
+      background-color: #050508;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .operator-canvas {
+      width: 120px;
+      height: 120px;
+      image-rendering: pixelated;
+    }
+
+    .operator-title {
+      font-size: 8px;
+      color: #ffaa00;
+      text-align: center;
+      margin-top: 8px;
+    }
+
+    .operator-name {
+      font-size: 12px;
+      color: #ffffff;
+      text-align: center;
+      margin-top: 4px;
+      text-shadow: 0 0 5px rgba(255, 255, 255, 0.5);
+    }
+
+    .operator-dialog-bubble {
+      flex: 1;
+      border: 3px solid #00ff66;
+      margin-top: 15px;
+      padding: 12px;
+      font-size: 9px;
+      line-height: 1.6;
+      color: #00ff66;
+      background-color: #051105;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+
+    /* 右侧：危机任务卡片列表 */
+    .crisis-deck {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+      justify-content: space-between;
+    }
+
+    .crisis-card {
+      flex: 1;
+      border: 3px solid #ff3333;
+      background-color: rgba(25, 5, 5, 0.8);
+      display: flex;
+      padding: 15px;
+      align-items: center;
+      justify-content: space-between;
+      position: relative;
+      box-shadow: 0 0 10px rgba(255, 51, 51, 0.1);
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .crisis-card:hover {
+      box-shadow: 0 0 15px rgba(255, 51, 51, 0.4);
+      background-color: rgba(35, 8, 8, 0.9);
+      transform: translate(-2px, -2px);
+    }
+
+    .crisis-card.resolved {
+      border-color: #00ff66;
+      background-color: rgba(5, 25, 10, 0.8);
+      box-shadow: 0 0 10px rgba(0, 255, 102, 0.1);
+    }
+
+    .crisis-card.resolved:hover {
+      box-shadow: 0 0 15px rgba(0, 255, 102, 0.4);
+      background-color: rgba(8, 35, 15, 0.9);
+    }
+
+    .crisis-info {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .crisis-badge {
+      display: inline-block;
+      align-self: flex-start;
+      font-size: 8px;
+      padding: 4px 6px;
+      background-color: #ff3333;
+      color: #ffffff;
+    }
+
+    .crisis-card.resolved .crisis-badge {
+      background-color: #00ff66;
+      color: #090a0f;
+    }
+
+    .crisis-name {
+      font-size: 12px;
+      color: #ffffff;
+    }
+
+    .crisis-desc {
+      font-size: 8px;
+      color: #aaaaaa;
+      line-height: 1.4;
+    }
+
+    /* 任务交互模态层 (在主控制台内作为子视窗覆盖) */
+    .interaction-panel {
+      position: absolute;
+      top: 65px;
+      left: 20px;
+      right: 20px;
+      bottom: 20px;
+      border: 4px double #bc00dd;
+      background-color: rgba(8, 5, 15, 0.96);
+      z-index: 100;
+      display: none;
+      flex-direction: column;
+      padding: 20px;
+      box-shadow: 0 0 25px rgba(188, 0, 221, 0.4);
+    }
+
+    .interaction-panel.active {
+      display: flex;
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 2px dashed #bc00dd;
+      padding-bottom: 12px;
+      margin-bottom: 15px;
+    }
+
+    .panel-title {
+      font-size: 12px;
+      color: #ffffff;
+    }
+
+    .panel-close {
+      color: #ff3333;
+      cursor: pointer;
+      font-size: 10px;
+    }
+
+    .panel-close:hover {
+      text-shadow: 0 0 5px #ff3333;
+    }
+
+    /* 模块 A 专用样式：资产重构 */
+    .asset-grid {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(2, 1fr);
+      gap: 10px;
+      margin: 10px 0;
+      flex: 1;
+    }
+
+    .asset-slot {
+      border: 2px solid #555555;
+      background-color: #111115;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      position: relative;
+      font-size: 6px;
+      color: #555555;
+    }
+
+    .asset-slot.glowing {
+      border-color: #00ff66;
+      box-shadow: inset 0 0 10px rgba(0, 255, 102, 0.4);
+      color: #00ff66;
+    }
+
+    .asset-icon-svg {
+      width: 40px;
+      height: 40px;
+      fill: #555555;
+      image-rendering: pixelated;
+    }
+
+    .asset-slot.glowing .asset-icon-svg {
+      fill: #00ff66;
+      filter: drop-shadow(0 0 5px #00ff66);
+    }
+
+    /* 模块 B 专用样式：NPC 对话觉醒 */
+    .npc-dialog-area {
+      display: flex;
+      gap: 15px;
+      flex: 1;
+      min-height: 0;
+      margin-bottom: 15px;
+    }
+
+    .npc-avatar-box {
+      width: 120px;
+      border: 3px solid #ffaa00;
+      background-color: #0a0500;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 10px;
+    }
+
+    .npc-canvas {
+      width: 80px;
+      height: 80px;
+      image-rendering: pixelated;
+    }
+
+    .npc-chat-history {
+      flex: 2;
+      border: 2px solid #ffaa00;
+      background-color: rgba(10, 5, 0, 0.85);
+      padding: 15px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      font-size: 9px;
+      line-height: 1.5;
+    }
+
+    .chat-bubble {
+      padding: 8px 12px;
+      border-radius: 4px;
+      max-width: 85%;
+      word-break: break-all;
+    }
+
+    .chat-bubble.user {
+      align-self: flex-end;
+      background-color: #332200;
+      color: #ffaa00;
+      border: 1px solid #ffaa00;
+    }
+
+    .chat-bubble.npc {
+      align-self: flex-start;
+      background-color: #002200;
+      color: #00ff66;
+      border: 1px solid #00ff66;
+    }
+
+    .npc-input-bar {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .npc-input {
+      flex: 1;
+      background-color: #111115;
+      border: 2px solid #ffaa00;
+      color: #ffaa00;
+      font-family: inherit;
+      font-size: 10px;
+      padding: 10px;
+      outline: none;
+    }
+
+    .npc-input:focus {
+      box-shadow: 0 0 8px rgba(255, 170, 0, 0.4);
+    }
+
+    .npc-suggests {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    .suggest-chip {
+      font-size: 8px;
+      background-color: #1a1a24;
+      border: 1px solid #555566;
+      color: #aaaaaa;
+      padding: 6px 10px;
+      cursor: pointer;
+    }
+
+    .suggest-chip:hover {
+      border-color: #ffaa00;
+      color: #ffaa00;
+      background-color: #221100;
+    }
+
+    /* 模块 C 专用样式：算力优化 */
+    .topology-container {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      position: relative;
+      border: 2px dashed #bc00dd;
+      background-color: #05020a;
+      overflow: hidden;
+      margin-bottom: 15px;
+    }
+
+    .topology-canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 5;
+    }
+
+    .topology-labels {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      font-size: 8px;
+      color: #8888aa;
+      z-index: 10;
+      pointer-events: none;
+      line-height: 1.8;
+    }
+
+    /* 弹出战绩卡 (Mission Clear Card) */
+    .mission-clear-card {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0.8);
+      width: 520px;
+      border: 4px solid #00ff66;
+      background-color: #051405;
+      box-shadow: 0 0 30px #00ff66;
+      color: #00ff66;
+      padding: 25px;
+      z-index: 200;
+      display: none;
+      flex-direction: column;
+      font-size: 9px;
+      line-height: 1.8;
+      animation: popup-scale 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    }
+
+    @keyframes popup-scale {
+      to { transform: translate(-50%, -50%) scale(1); }
+    }
+
+    .clear-title {
+      font-size: 14px;
+      text-align: center;
+      margin-bottom: 15px;
+      letter-spacing: 2px;
+      color: #ffffff;
+      text-shadow: 0 0 10px #00ff66;
+      border-bottom: 2px solid #00ff66;
+      padding-bottom: 8px;
+    }
+
+    .clear-item {
+      margin-bottom: 10px;
+      padding-left: 15px;
+      position: relative;
+    }
+
+    .clear-item::before {
+      content: "▶";
+      position: absolute;
+      left: 0;
+      color: #ffaa00;
+    }
+
+    .clear-num {
+      color: #ffffff;
+      font-weight: bold;
+      text-shadow: 0 0 5px #00ff66;
+    }
+
+    .clear-close-btn {
+      align-self: center;
+      margin-top: 15px;
+    }
+
+    /* 实时系统日志 (Console 底部) */
+    .console-logs {
+      height: 90px;
+      border: 3px solid #00ff66;
+      background-color: rgba(5, 10, 5, 0.9);
+      padding: 10px;
+      overflow-y: hidden;
+      font-size: 8px;
+      line-height: 1.6;
+      color: #00ff66;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+    }
+
+    /* SETTLEMENT 终期大结算结算单 */
+    #settlement-screen {
+      justify-content: flex-start;
+      background-color: #020204;
+      overflow-y: auto;
+      padding: 20px 40px;
+    }
+
+    .report-card {
+      width: 100%;
+      border: 5px solid #ffaa00;
+      background-color: #0a0805;
+      box-shadow: 0 0 25px rgba(255, 170, 0, 0.2);
+      color: #ffaa00;
+      padding: 25px;
+      font-size: 9px;
+      line-height: 1.8;
+      margin-bottom: 20px;
+      position: relative;
+    }
+
+    .report-card::before {
+      content: "OFFICIAL REPORT";
+      position: absolute;
+      top: -12px;
+      left: 20px;
+      background-color: #020204;
+      padding: 0 10px;
+      font-size: 10px;
+      color: #ffffff;
+      border: 2px solid #ffaa00;
+    }
+
+    .report-header {
+      text-align: center;
+      font-size: 14px;
+      margin-bottom: 20px;
+      color: #ffffff;
+      text-shadow: 0 0 8px #ffaa00;
+      border-bottom: 2px dashed #ffaa00;
+      padding-bottom: 12px;
+    }
+
+    .report-row {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+
+    .report-divider {
+      border-top: 2px solid #ffaa00;
+      margin: 15px 0;
+    }
+
+    .skill-bar-row {
+      margin-bottom: 12px;
+    }
+
+    .skill-bar-label {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 4px;
+    }
+
+    .skill-bar-outer {
+      height: 12px;
+      border: 1px solid #ffaa00;
+      background-color: #110800;
+      padding: 1px;
+    }
+
+    .skill-bar-fill {
+      height: 100%;
+      background-color: #ffaa00;
+      width: 0%;
+      transition: width 1.5s cubic-bezier(0.1, 0.8, 0.2, 1);
+    }
+
+    /* 个人亮点 ROI 两栏布局 */
+    .report-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 30px;
+      margin-top: 15px;
+    }
+
+    .report-column-title {
+      font-size: 10px;
+      color: #ffffff;
+      margin-bottom: 10px;
+      border-bottom: 1px solid #ffaa00;
+      padding-bottom: 4px;
+    }
+
+    .bullet-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .bullet-item {
+      padding-left: 15px;
+      position: relative;
+    }
+
+    .bullet-item::before {
+      content: "▪";
+      position: absolute;
+      left: 0;
+      color: #00ff66;
+    }
+
+    /* 炫酷的山形技能分布图 Canvas */
+    .skills-radar-box {
+      border: 1px solid #ffaa00;
+      background-color: #050402;
+      height: 140px;
+      position: relative;
+      margin-top: 10px;
+    }
+
+    .radar-canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* 底部联系方式与下载按钮 */
+    .settlement-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 5px;
+      gap: 20px;
+    }
+
+    .contact-badge-container {
+      flex: 1;
+      border: 3px double #00ff66;
+      background-color: #051105;
+      padding: 15px;
+      display: flex;
+      gap: 20px;
+      align-items: center;
+    }
+
+    .qr-placeholder-box {
+      width: 90px;
+      height: 90px;
+      border: 2px solid #00ff66;
+      background-color: #000000;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .qr-svg {
+      width: 70px;
+      height: 70px;
+      fill: #00ff66;
+    }
+
+    .qr-text {
+      font-size: 6px;
+      color: #00ff66;
+      text-align: center;
+      margin-top: 2px;
+    }
+
+    .contact-details {
+      flex: 1;
+      font-size: 8px;
+      color: #00ff66;
+      line-height: 1.8;
+    }
+
+    .contact-title {
+      font-size: 10px;
+      color: #ffffff;
+      margin-bottom: 6px;
+      text-shadow: 0 0 5px #00ff66;
+    }
+
+    .settlement-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* 微信二维码弹窗 */
+    #qr-modal {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0.8);
+      width: 320px;
+      border: 4px solid #00ff66;
+      background-color: #051405;
+      box-shadow: 0 0 35px #00ff66;
+      padding: 20px;
+      z-index: 9999;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 15px;
+      animation: popup-scale 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    }
+
+    /* 加载扫描进度条动画 */
+    .scanner-line {
+      height: 6px;
+      background-color: #00ff66;
+      box-shadow: 0 0 8px #00ff66;
+      width: 0%;
+      margin: 10px 0;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="crt-vignette"></div>
+
+  <!-- 游戏视口主容器 -->
+  <div id="viewport">
+    
+    <!-- 背景 Canvas：星空、粒子、拓扑、爆炸等渲染层 -->
+    <canvas id="bg-canvas"></canvas>
+
+    <!-- 1. BOOT SCREEN -->
+    <div id="boot-screen" class="screen-layer active">
+      <div class="terminal-console" id="boot-console"></div>
+      <div class="terminal-input-line" id="boot-input-line" style="display: none;">
+        <span>COMMAND: </span>
+        <button class="btn-pixel" id="btn-boot-start">起航 AI 中台引擎 [ENTER]</button>
+      </div>
+    </div>
+
+    <!-- 2. INTRO SCREEN -->
+    <div id="intro-screen" class="screen-layer">
+      <div class="intro-header">PROJECT: AI-CORE // 引擎正在预热...</div>
+      <button class="btn-pixel btn-purple intro-skip" id="btn-intro-skip">跳过动画 [SPACE]</button>
+    </div>
+
+    <!-- 3. CONSOLE SCREEN -->
+    <div id="console-screen" class="screen-layer">
+      
+      <!-- 头部栏 -->
+      <div class="console-header">
+        <div>◈ AI-CORE CONTROL CENTER v2.6.1</div>
+        <div class="progress-bar-container">
+          <span>危机解决进度:</span>
+          <div class="progress-bar">
+            <div class="progress-fill" id="progress-indicator"></div>
+          </div>
+          <span id="progress-text">0%</span>
+        </div>
+        <div class="status-light-group">
+          <span>引擎状态:</span>
+          <div class="status-light" id="engine-status-light"></div>
+        </div>
+      </div>
+
+      <!-- 主体结构 -->
+      <div class="console-body">
+        
+        <!-- 左侧：PM Operator -->
+        <div class="operator-panel">
+          <div class="operator-avatar-box">
+            <canvas class="operator-canvas" id="operator-canvas"></canvas>
+          </div>
+          <div class="operator-title">SYSTEM ARCHITECT // 架构师</div>
+          <div class="operator-name">官易如 (GUAN YIRU)</div>
+          <div class="operator-dialog-bubble" id="operator-bubble"></div>
+        </div>
+
+        <!-- 右侧：危机处理卡片 -->
+        <div class="crisis-deck">
+          
+          <!-- Card A -->
+          <div class="crisis-card" id="card-crisis-a" onclick="openModule('A')">
+            <div class="crisis-info">
+              <div class="crisis-badge" id="badge-a">CRITICAL CRISIS</div>
+              <div class="crisis-name">危机 A: 3D 美术资产离散化阻碍营销</div>
+              <div class="crisis-desc">痛点：广汽多车型三维资源无法统一分发，量产与发布响应缓慢。</div>
+            </div>
+            <button class="btn-pixel btn-purple" id="btn-crisis-a">重构 3D 资产</button>
+          </div>
+
+          <!-- Card B -->
+          <div class="crisis-card" id="card-crisis-b" onclick="openModule('B')">
+            <div class="crisis-info">
+              <div class="crisis-badge" id="badge-b">CRITICAL CRISIS</div>
+              <div class="crisis-name">危机 B: 数字人交互生硬无意识状态</div>
+              <div class="crisis-desc">痛点：联通多模态交互数字人缺乏流式回复算法与大模型决策深度。</div>
+            </div>
+            <button class="btn-pixel btn-amber" id="btn-crisis-b">觉醒 NPC 矩阵</button>
+          </div>
+
+          <!-- Card C -->
+          <div class="crisis-card" id="card-crisis-c" onclick="openModule('C')">
+            <div class="crisis-info">
+              <div class="crisis-badge" id="badge-c">CRITICAL CRISIS</div>
+              <div class="crisis-name">危机 C: 跨端智能推理发热卡顿超载</div>
+              <div class="crisis-desc">痛点：算力受限下终端识别成功率低（82%），重度依赖云端引起延迟。</div>
+            </div>
+            <button class="btn-pixel" id="btn-crisis-c">协同端云算力</button>
+          </div>
+
+        </div>
+
+      </div>
+
+      <!-- 底部系统滚动日志 -->
+      <div class="console-logs" id="console-logs-ticker"></div>
+
+      <!-- ================= 模块 A 交互视窗 ================= -->
+      <div class="interaction-panel" id="panel-module-a">
+        <div class="panel-header">
+          <div class="panel-title">◈ 资产量产引擎 - AIGC SOP 美术工业化重构面板</div>
+          <div class="panel-close" onclick="closeModule('A')">关闭 [ESC]</div>
+        </div>
+        <div style="font-size: 8px; color: #bc00dd; margin-bottom: 12px;">任务：配置 SOP 生产管线参数，触发真实 Canvas 材质编译渲染序列，生成 Sprite Sheet 精灵图。</div>
+        
+        <!-- 参数配置区 -->
+        <div class="sop-config-row" style="display: flex; gap: 20px; margin-bottom: 12px;">
+          <div style="flex: 1; display: flex; flex-direction: column; gap: 6px;">
+            <label style="font-size: 8px; color: #bc00dd;">[选择] 渲染风格 (RENDER STYLE)</label>
+            <select id="module-a-style" class="npc-input" style="border: 2px solid #bc00dd; color: #bc00dd; background:#090a0f; width: 100%;">
+              <option value="3D Isometric (3D 等距视角)">3D Isometric (3D 等距视角)</option>
+              <option value="2D Pixel Art (2D 像素艺术)">2D Pixel Art (2D 像素艺术)</option>
+            </select>
+          </div>
+          <div style="flex: 1; display: flex; flex-direction: column; gap: 6px;">
+            <label style="font-size: 8px; color: #bc00dd;">[选择] 动作序列 (ACTION SEQUENCE)</label>
+            <select id="module-a-sequence" class="npc-input" style="border: 2px solid #bc00dd; color: #bc00dd; background:#090a0f; width: 100%;">
+              <option value="Character Orthographic (角色三视图)">角色三视图 (Orthographic)</option>
+              <option value="Turnaround Frames (转身帧动画)">转身帧动画 (Turnaround)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="asset-grid" id="module-a-grid">
+          <!-- 16个格子 -->
+        </div>
+
+        <div class="scanner-line" id="module-a-scanner"></div>
+        <div id="module-a-status" style="font-size: 9px; color: #00ff66; margin-bottom: 10px;">当前状态: 等待初始化 SOP 管线参数并运行...</div>
+        
+        <button class="btn-pixel btn-purple" id="btn-module-a-action" onclick="runModuleASOPSequence()">[EXECUTE SOP AIGC PRODUCTION PIPELINE]</button>
+
+        <!-- Module A 结算弹窗 -->
+        <div class="mission-clear-card" id="clear-card-a">
+          <div class="clear-title">MISSION A CLEAR // 资产 SOP 重构成功</div>
+          <div class="clear-item">在 <span class="clear-num">广汽XR项目</span> 中，搭建车型数据中心，统一管理分发 3D 营销资产。</div>
+          <div class="clear-item">研发及营销资产制作成本成功降低 <span class="clear-num">-45%</span>。</div>
+          <div class="clear-item">3D 营销及发布响应速度大幅提升 <span class="clear-num">+60%</span>。</div>
+          <div class="clear-item">业务落地：覆盖 <span class="clear-num">广汽传祺、联通元宇宙平台</span> 等重点营销终端。</div>
+          <button class="btn-pixel btn-purple clear-close-btn" onclick="resolveModule('A')">封存成果，返回控制台 [ENTER]</button>
+        </div>
+      </div>
+
+      <!-- ================= 模块 B 交互视窗 ================= -->
+      <div class="interaction-panel" id="panel-module-b" style="border-color: #ffaa00; box-shadow: 0 0 25px rgba(255, 170, 0, 0.4);">
+        <div class="panel-header" style="border-bottom-color: #ffaa00;">
+          <div class="panel-title">◈ NPC 觉醒矩阵 - Agent 多模态编排及子任务路由</div>
+          <div class="panel-close" onclick="closeModule('B')">关闭 [ESC]</div>
+        </div>
+        <div style="font-size: 8px; color: #ffaa00; margin-bottom: 10px;">任务：向多模态 NPC 提问，系统将向您展示底层 Subagents 子代理的实时决策编排链路日志。</div>
+
+        <div class="npc-dialog-area">
+          
+          <!-- NPC 虚拟人 & 对话区 (左侧) -->
+          <div style="flex: 2; display: flex; flex-direction: column; gap: 15px;">
+            <div style="display: flex; gap: 15px; flex: 1; min-height: 0;">
+              <div class="npc-avatar-box">
+                <canvas class="npc-canvas" id="npc-canvas"></canvas>
+                <div class="operator-title" style="margin-top: 8px; color: #ffaa00;">NPC OPERATOR</div>
+                <div class="operator-name" style="font-size: 10px; color: #ffffff;">联通智能助理</div>
+              </div>
+              <!-- 历史对话记录 -->
+              <div class="npc-chat-history" id="npc-history">
+                <div class="chat-bubble npc">你好！我是官易如主导研发的多模态交互数字人。我支持表情重建（DECA/GFP-GAN）和流式智能对话。你可以点击下方建议问题，或直接输入问题考考我！</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Agent 思考链路 (右侧) -->
+          <div class="thought-process-panel" style="flex: 1.3; border: 2px solid #00ff66; background-color: rgba(0, 12, 4, 0.96); padding: 15px; display: flex; flex-direction: column; min-height: 0;">
+            <div style="font-size: 8px; color: #00ff66; border-bottom: 1px dashed #00ff66; padding-bottom: 6px; margin-bottom: 8px;">◈ AGENT THOUGHT PROCESS // 思考链路</div>
+            <div id="thought-log" style="flex: 1; font-size: 7px; line-height: 1.5; color: #00ff66; overflow-y: auto; font-family: monospace; white-space: pre-wrap;">[STANDBY] 意图决策引擎正处于监听待命状态...</div>
+          </div>
+
+        </div>
+
+        <!-- 提问建议区 -->
+        <div class="npc-suggests">
+          <span class="suggest-chip" onclick="askNPCSOP('你的研发经历和主导项目有哪些？')">主导项目经历？</span>
+          <span class="suggest-chip" onclick="askNPCSOP('数字人项目为业务带来了多少收入？')">业务实打实收益？</span>
+          <span class="suggest-chip" onclick="askNPCSOP('这个数字人系统底层用到了什么AI技术和算法？')">底层算法技术？</span>
+          <span class="suggest-chip" onclick="askNPCSOP('在项目交付落地中遇到了什么难点，如何解决的？')">遇到什么落地难点？</span>
+        </div>
+
+        <!-- 输入条 -->
+        <div class="npc-input-bar">
+          <input type="text" class="npc-input" id="npc-user-input" placeholder="键入问题..." onkeydown="if(event.key==='Enter') sendNPCSOPMessage()">
+          <button class="btn-pixel btn-amber" onclick="sendNPCSOPMessage()">发送</button>
+          <button class="btn-pixel" id="btn-module-b-complete" onclick="showClearCardB()" style="display: none;">已验证 [NPC 觉醒成功]</button>
+        </div>
+
+        <!-- Module B 结算弹窗 -->
+        <div class="mission-clear-card" id="clear-card-b" style="border-color: #ffaa00; box-shadow: 0 0 30px #ffaa00; background-color: #140b05; color: #ffaa00;">
+          <div class="clear-title" style="border-bottom-color: #ffaa00; text-shadow: 0 0 10px #ffaa00;">MISSION B CLEAR // NPC 意识觉醒</div>
+          <div class="clear-item">主导 <span class="clear-num">联通数字人</span> 整体规划，基于 AIGC+LLM 实现多模态智能交互。</div>
+          <div class="clear-item">创造巨大业务收入：拉动新通信用户 <span class="clear-num">1000万</span>，新增付费 <span class="clear-num">300万+</span>。</div>
+          <div class="clear-item">累计拉升联通全网相关收入 <span class="clear-num">超 2 亿元</span>。</div>
+          <div class="clear-item">技术知识沉淀：研发期间申报发明专利 <span class="clear-num">15项</span>，获取软件著作权 <span class="clear-num">20项</span>。</div>
+          <button class="btn-pixel btn-amber clear-close-btn" onclick="resolveModule('B')">封存成果，返回控制台 [ENTER]</button>
+        </div>
+      </div>
+
+      <!-- ================= 模块 C 交互视窗 ================= -->
+      <div class="interaction-panel" id="panel-module-c" style="border-color: #00ff66; box-shadow: 0 0 25px rgba(0, 255, 102, 0.4);">
+        <div class="panel-header" style="border-bottom-color: #00ff66;">
+          <div class="panel-title">◈ 跨端算力协同 - 智能拓扑架构优化中心</div>
+          <div class="panel-close" onclick="closeModule('C')">关闭 [ESC]</div>
+        </div>
+        <div style="font-size: 8px; color: #00ff66; margin-bottom: 10px;">任务：注入流量洪峰考验系统承载力，拖动分流滑块，手动优化端侧与云端负载分布。</div>
+
+        <!-- 拓扑渲染网络 -->
+        <div class="topology-container">
+          <canvas class="topology-canvas" id="topology-canvas"></canvas>
+          <div class="topology-labels">
+            ■ 终端节点 (轻量 PLFD+DNN 人脸识别)<br>
+            ■ 边缘节点 (NeRF 快速重建渲染缓存)<br>
+            ■ 云端节点 (LLM / 3D 复杂推理矩阵)<br>
+            ■ 系统时延: <span id="topo-latency" style="color: #ff3333;">120ms (Spike)</span><br>
+            ■ 端侧负荷率: <span id="topo-load" style="color: #ff3333;">92% (Overheat)</span><br>
+            ■ 算法识别成功率: <span id="topo-success" style="color: #ffaa00;">82% (Critical)</span>
+          </div>
+        </div>
+
+        <!-- 负载分布滑块 -->
+        <div class="slider-row" style="margin: 10px 0; display: flex; flex-direction: column; gap: 8px; border: 1px dashed #00ff66; padding: 12px; background: rgba(0,20,5,0.4);">
+          <div style="display: flex; justify-content: space-between; font-size: 8px; color: #00ff66;">
+            <span>[视觉识别负载分流选择] (COMPUTE LOAD DISTRIBUTION)</span>
+            <span id="slider-val-text" style="color: #ffaa00; font-weight: bold;">Cloud Only (全云端推理)</span>
+          </div>
+          <input type="range" id="compute-slider" min="1" max="3" value="1" step="1" oninput="handleComputeSliderChange(this.value)" style="width: 100%; accent-color: #00ff66; cursor: pointer;">
+          <div style="display: flex; justify-content: space-between; font-size: 6px; color: #8888aa; padding: 0 4px;">
+            <span>全云端推理 (Cloud Only)</span>
+            <span>边缘侧缓存 (Edge Cache)</span>
+            <span>端云协同轻量化 (Terminal PLFD+DNN)</span>
+          </div>
+        </div>
+
+        <!-- 操作按钮组合 -->
+        <div style="display: flex; gap: 15px;">
+          <button class="btn-pixel btn-purple" id="btn-spike-inject" onclick="injectTrafficSpike()" style="flex: 1;">[INJECT TRAFFIC SPIKE // 流量洪峰注入]</button>
+          <button class="btn-pixel btn-disabled" id="btn-module-c-action" onclick="runModuleCSOPSequence()" style="flex: 1.2;">[OPTIMIZE ARCHITECTURE]</button>
+        </div>
+
+        <!-- Module C 结算弹窗 -->
+        <div class="mission-clear-card" id="clear-card-c" style="border-color: #00ff66; box-shadow: 0 0 30px #00ff66; background-color: #051405; color: #00ff66;">
+          <div class="clear-title" style="border-bottom-color: #00ff66; text-shadow: 0 0 10px #00ff66;">MISSION C CLEAR // 算力协同完毕</div>
+          <div class="clear-item">创新设计 <span class="clear-num">端云协同推理架构</span>：轻量级 PLFD+DNN 识别运行于终端，重度云端推理。</div>
+          <div class="clear-item">大幅度降低终端时延与功耗，完全 <span class="clear-num">消除延迟卡顿与发热</span> 问题。</div>
+          <div class="clear-item">算法识别成功率从初始的 <span class="clear-num">82%</span> 稳步提升至优质的 <span class="clear-num">94%</span>。</div>
+          <div class="clear-item">该架构已成功推广至 <span class="clear-num">元宇宙开放生态平台项目</span> 稳定运行。</div>
+          <button class="btn-pixel clear-close-btn" onclick="resolveModule('C')">封存成果，返回控制台 [ENTER]</button>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- 4. SETTLEMENT SCREEN (终期大结算) -->
+    <div id="settlement-screen" class="screen-layer">
+      
+      <div class="report-card">
+        <div class="report-header">AI 中台研发降本增效评估报告 v1.0</div>
+        
+        <div class="report-row">
+          <span>候选人：官易如 (Guan Yiru)</span>
+          <span>定位：AI 产品经理/项目经理</span>
+        </div>
+        <div class="report-row">
+          <span>专业背景：北京理工大学 (数字媒体技术本科)</span>
+          <span>资质认证：PMP 认证项目经理</span>
+        </div>
+
+        <div class="report-divider"></div>
+
+        <!-- 核心技能雷达/山形分布与进度条 -->
+        <div class="report-grid">
+          
+          <!-- 左栏：技能分值 -->
+          <div>
+            <div class="report-column-title">核心研发与管理能力评分</div>
+            
+            <div class="skill-bar-row">
+              <div class="skill-bar-label"><span>AIGC 平台搭建与落地</span><span>90/100</span></div>
+              <div class="skill-bar-outer"><div class="skill-bar-fill" id="sb-1"></div></div>
+            </div>
+
+            <div class="skill-bar-row">
+              <div class="skill-bar-label"><span>LLM 多模态交互产品设计</span><span>85/100</span></div>
+              <div class="skill-bar-outer"><div class="skill-bar-fill" id="sb-2"></div></div>
+            </div>
+
+            <div class="skill-bar-row">
+              <div class="skill-bar-label"><span>端云协同算力协同优化</span><span>88/100</span></div>
+              <div class="skill-bar-outer"><div class="skill-bar-fill" id="sb-3"></div></div>
+            </div>
+
+            <div class="skill-bar-row">
+              <div class="skill-bar-label"><span>0-1 大型项目交付管理</span><span>95/100</span></div>
+              <div class="skill-bar-outer"><div class="skill-bar-fill" id="sb-4"></div></div>
+            </div>
+          </div>
+
+          <!-- 右栏：山形技能波图 -->
+          <div>
+            <div class="report-column-title">能力雷达/全光谱分布</div>
+            <div class="skills-radar-box">
+              <canvas class="radar-canvas" id="radar-canvas"></canvas>
+            </div>
+          </div>
+
+        </div>
+
+        <div class="report-divider"></div>
+
+        <!-- 动态生成的智能引擎底座重构建议书 -->
+        <div id="dynamic-proposal-box" style="border: 2px dashed #ffaa00; background-color: rgba(20,10,0,0.8); padding: 15px; font-family: monospace; font-size: 8px; line-height: 1.6; color: #ffaa00; margin-bottom: 15px; white-space: pre-wrap; display: none;"></div>
+
+        <div class="report-divider"></div>
+
+        <!-- 实打实的战绩 highlights -->
+        <div class="report-grid" style="margin-top: 0;">
+          <div>
+            <div class="report-column-title">已验证商业价值 ROI</div>
+            <div class="bullet-list">
+              <div class="bullet-item">联通数字人项目拉升全网收入 <span class="clear-num">超 2 亿元</span>，获发明专利 <span class="clear-num">15个</span>，软著 <span class="clear-num">20个</span>。</div>
+              <div class="bullet-item">广汽XR 3D资产中心制作成本成功节约 <span class="clear-num">-45%</span>，响应速度提高 <span class="clear-num">+60%</span>。</div>
+              <div class="bullet-item">广汽APP下单量转化跃升 <span class="clear-num">+150%</span>；大会员线上成交转化率达 <span class="clear-num">4.1%</span>（高于行业均值3%）。</div>
+            </div>
+          </div>
+
+          <div>
+            <div class="report-column-title">超大型政企项目实施战力</div>
+            <div class="bullet-list">
+              <div class="bullet-item">主导海南省卫健委项目，打通全省 <span class="clear-num">12家</span> 三甲医院与 <span class="clear-num">200余家</span> 社区中心，日交易数据 <span class="clear-num">10万+</span>。</div>
+              <div class="bullet-item">医疗应急响应效率突破提升 <span class="clear-num">+60%</span>，获极佳政府及省厅好评。</div>
+              <div class="bullet-item">高度自驱的复杂跨部门利益相关者管理，精通 PMP 体系。</div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- 结算底部：联系方式与动作 -->
+      <div class="settlement-footer">
+        
+        <div class="contact-badge-container">
+          <div class="qr-placeholder-box" onclick="toggleQRModal(true)">
+            <!-- 像素风格的二维码占位SVG -->
+            <svg class="qr-svg" viewBox="0 0 100 100">
+              <path d="M5,5 h30 v30 h-30 z M15,15 h10 v10 h-10 z M65,5 h30 v30 h-30 z M75,15 h10 v10 h-10 z M5,65 h30 v30 h-30 z M15,75 h10 v10 h-10 z 
+                       M45,5 h10 v10 h-10 z M45,25 h10 v15 h10 v-25 z M5,45 h10 v10 h-10 z M25,45 h20 v10 h-20 z M55,45 h15 v10 h-15 z 
+                       M75,45 h20 v10 h-20 z M45,65 h10 v20 h10 v-30 z M65,65 h10 v10 h-10 z M85,65 h10 v20 h-10 z M75,85 h10 v10 h-10 z" />
+            </svg>
+            <div class="qr-text">点击放大</div>
+          </div>
+          <div class="contact-details">
+            <div class="contact-title">CONTACT ARCHITECT // 联络候选人</div>
+            <div>📱 手机: 138-xxxx-xxxx (意向明确后可向系统索取)</div>
+            <div>📧 邮箱: guan_yiru@example.com (支持简历自荐)</div>
+            <div>💬 微信: 扫左侧二维码，添加时请备注“招聘-[公司]”</div>
+          </div>
+        </div>
+
+        <div class="settlement-actions">
+          <button class="btn-pixel btn-purple" onclick="alert('提示：面试官您好！可复制 index.html 直接部署至您的任何静态文件服务器。本简历已打包为单一HTML文件。')">部署此沙盘</button>
+          <button class="btn-pixel btn-amber" onclick="rebootSimulation()">重新运行沙盘 [R]</button>
+        </div>
+
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- 微信二维码浮层 modal -->
+  <div id="qr-modal" onclick="toggleQRModal(false)">
+    <div style="font-size: 10px; color: #ffffff; margin-bottom: 5px;">架构师 官易如 微信二维码</div>
+    <div style="border: 4px solid #00ff66; background-color: #000000; padding: 15px;">
+      <!-- 大号像素徽章二维码 -->
+      <svg width="200" height="200" viewBox="0 0 100 100" style="fill: #00ff66;">
+        <path d="M5,5 h30 v30 h-30 z M15,15 h10 v10 h-10 z M65,5 h30 v30 h-30 z M75,15 h10 v10 h-10 z M5,65 h30 v30 h-30 z M15,75 h10 v10 h-10 z 
+                 M45,5 h10 v10 h-10 z M45,25 h10 v15 h10 v-25 z M5,45 h10 v10 h-10 z M25,45 h20 v10 h-20 z M55,45 h15 v10 h-15 z 
+                 M75,45 h20 v10 h-20 z M45,65 h10 v20 h10 v-30 z M65,65 h10 v10 h-10 z M85,65 h10 v20 h-10 z M75,85 h10 v10 h-10 z" />
+      </svg>
+    </div>
+    <div style="font-size: 7px; color: #aaaaaa; text-align: center; line-height: 1.4;">
+      [ 提示: 开发者可在此替换为真实微信二维码Base64 ]<br>
+      (点击任意区域关闭弹窗)
+    </div>
+  </div>
+
+  <script>
+    /* =========================================================================
+       AUDIO SYNTHESIZER (Web Audio API Synthesized Classic 8-bit Sounds)
+       ========================================================================= */
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    
+    function playBeep(frequency, duration, type = 'sine', volume = 0.05) {
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      try {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        
+        osc.type = type;
+        osc.frequency.setValueAtTime(frequency, audioCtx.currentTime);
+        
+        gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+        
+        osc.start(audioCtx.currentTime);
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    // 音效快捷函数
+    const sound = {
+      click: () => playBeep(600, 0.05, 'triangle', 0.08),
+      type: () => playBeep(1200 + Math.random() * 400, 0.02, 'sine', 0.02),
+      warning: () => {
+        playBeep(220, 0.15, 'sawtooth', 0.05);
+        setTimeout(() => playBeep(180, 0.2, 'sawtooth', 0.05), 150);
+      },
+      clear: () => {
+        const notes = [261.6, 329.6, 392.0, 523.3, 659.3];
+        notes.forEach((freq, i) => {
+          setTimeout(() => playBeep(freq, 0.3, 'sine', 0.05), i * 80);
+        });
+      },
+      warp: () => {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        try {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(100, audioCtx.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(1800, audioCtx.currentTime + 1.5);
+          gain.gain.setValueAtTime(0.06, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 1.5);
+          osc.start();
+          osc.stop(audioCtx.currentTime + 1.5);
+        } catch (e) {}
+      }
+    };
+
+
+    /* =========================================================================
+       CANVAS 2D RENDERING ENGINE (Starfield, Topo Flow, Particles & Visuals)
+       ========================================================================= */
+    const canvas = document.getElementById('bg-canvas');
+    const ctx = canvas.getContext('2d');
+    
+    let stars = [];
+    let flowParticles = [];
+    let boomParticles = [];
+    let state = 'BOOT'; // BOOT, INTRO, CONSOLE, MODULE_A, MODULE_B, MODULE_C, SETTLEMENT
+    let spaceshipY = 375;
+    let spaceshipX = -100;
+    let introProgress = 0;
+    let warpActive = false;
+    let warpFactor = 1;
+
+    // 自适应重置画布尺寸
+    function resizeCanvas() {
+      canvas.width = 1200;
+      canvas.height = 750;
+    }
+    resizeCanvas();
+
+    // 初始化星空背景
+    function initStars() {
+      stars = [];
+      for (let i = 0; i < 150; i++) {
+        stars.push({
+          x: Math.random() * 1200,
+          y: Math.random() * 750,
+          size: Math.random() * 2 + 1,
+          speed: Math.random() * 1.5 + 0.5,
+          color: Math.random() > 0.5 ? '#00ff66' : '#bc00dd'
+        });
+      }
+    }
+    initStars();
+
+    // 背景循环渲染逻辑
+    function updateAndRenderBackground() {
+      ctx.clearRect(0, 0, 1200, 750);
+      
+      // 1. 星空层
+      ctx.fillStyle = '#08080d';
+      ctx.fillRect(0, 0, 1200, 750);
+      
+      let starSpeedMul = warpActive ? 30 : 1;
+      stars.forEach(star => {
+        star.x -= star.speed * starSpeedMul * warpFactor;
+        if (star.x < 0) {
+          star.x = 1200;
+          star.y = Math.random() * 750;
+        }
+        ctx.fillStyle = star.color;
+        ctx.fillRect(star.x, star.y, star.size, star.size);
+      });
+
+      // 2. 网格透视背景 (在控制台与大结算时渲染)
+      if (state === 'CONSOLE' || state === 'SETTLEMENT') {
+        drawCyberGrid();
+      }
+
+      // 3. INTRO 状态下的飞船起航序列动画
+      if (state === 'INTRO') {
+        drawIntroSpaceship();
+      }
+
+      // 4. 粒子爆炸动画 (用于结算及成果弹出)
+      drawBoomParticles();
+
+      requestAnimationFrame(updateAndRenderBackground);
+    }
+
+    function drawCyberGrid() {
+      ctx.strokeStyle = 'rgba(0, 255, 102, 0.04)';
+      ctx.lineWidth = 1;
+      // 纵线
+      for (let x = 0; x < 1200; x += 40) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, 750);
+        ctx.stroke();
+      }
+      // 横线
+      for (let y = 0; y < 750; y += 40) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(1200, y);
+        ctx.stroke();
+      }
+    }
+
+    function drawIntroSpaceship() {
+      introProgress += 0.005;
+      
+      // 飞船水平加速及垂直摇摆
+      if (spaceshipX < 500) {
+        spaceshipX += 2.5;
+      } else if (spaceshipX < 1300) {
+        spaceshipX += (introProgress * 15); // warp加速起飞
+        warpActive = true;
+      }
+      
+      spaceshipY = 375 + Math.sin(introProgress * 20) * 15;
+      
+      // 绘制像素推进器火焰粒子
+      if (spaceshipX < 1200) {
+        for (let i = 0; i < 8; i++) {
+          ctx.fillStyle = Math.random() > 0.5 ? '#ffaa00' : '#ff3333';
+          ctx.fillRect(spaceshipX - 25 - Math.random()*20, spaceshipY - 6 + Math.random()*12, 4, 4);
+        }
+      }
+
+      // 绘制像素风格飞船
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#bc00dd';
+      ctx.lineWidth = 3;
+      
+      ctx.beginPath();
+      // 头部尖端
+      ctx.moveTo(spaceshipX + 40, spaceshipY);
+      // 上机身
+      ctx.lineTo(spaceshipX - 10, spaceshipY - 20);
+      ctx.lineTo(spaceshipX - 30, spaceshipY - 20);
+      // 上尾翼
+      ctx.lineTo(spaceshipX - 25, spaceshipY - 35);
+      ctx.lineTo(spaceshipX - 35, spaceshipY - 35);
+      ctx.lineTo(spaceshipX - 45, spaceshipY - 20);
+      // 机尾
+      ctx.lineTo(spaceshipX - 40, spaceshipY);
+      // 下机身镜像
+      ctx.lineTo(spaceshipX - 45, spaceshipY + 20);
+      ctx.lineTo(spaceshipX - 35, spaceshipY + 35);
+      ctx.lineTo(spaceshipX - 25, spaceshipY + 35);
+      ctx.lineTo(spaceshipX - 30, spaceshipY + 20);
+      ctx.lineTo(spaceshipX - 10, spaceshipY + 20);
+      ctx.closePath();
+      
+      ctx.fill();
+      ctx.stroke();
+
+      // 舱罩发光点
+      ctx.fillStyle = '#00ff66';
+      ctx.fillRect(spaceshipX + 5, spaceshipY - 6, 8, 12);
+    }
+
+    function createExplosion(x, y, colorPalette = ['#00ff66', '#bc00dd', '#ffffff']) {
+      for (let i = 0; i < 40; i++) {
+        boomParticles.push({
+          x: x,
+          y: y,
+          vx: (Math.random() - 0.5) * 8,
+          vy: (Math.random() - 0.5) * 8,
+          size: Math.random() * 4 + 2,
+          color: colorPalette[Math.floor(Math.random() * colorPalette.length)],
+          life: 1.0,
+          decay: Math.random() * 0.03 + 0.01
+        });
+      }
+    }
+
+    function drawBoomParticles() {
+      for (let i = boomParticles.length - 1; i >= 0; i--) {
+        const p = boomParticles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.life -= p.decay;
+        if (p.life <= 0) {
+          boomParticles.splice(i, 1);
+          continue;
+        }
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = p.life;
+        ctx.fillRect(p.x, p.y, p.size, p.size);
+      }
+      ctx.globalAlpha = 1.0;
+    }
+
+    updateAndRenderBackground();
+
+
+    /* =========================================================================
+       STATE MACHINE & USER INTERFACE FLOW CONTROLLER
+       ========================================================================= */
+    const screens = {
+      BOOT: document.getElementById('boot-screen'),
+      INTRO: document.getElementById('intro-screen'),
+      CONSOLE: document.getElementById('console-screen'),
+      SETTLEMENT: document.getElementById('settlement-screen')
+    };
+
+    function switchState(newState) {
+      state = newState;
+      Object.keys(screens).forEach(k => {
+        if (k === newState) {
+          screens[k].classList.add('active');
+        } else {
+          screens[k].classList.remove('active');
+        }
+      });
+
+      if (newState === 'CONSOLE') {
+        initConsole();
+      }
+      if (newState === 'SETTLEMENT') {
+        initSettlement();
+      }
+    }
+
+
+    /* =========================================================================
+       GLOBAL GAME LEDGER (SOP Deductions State)
+       ========================================================================= */
+    let ledger = {
+      renderStyle: "3D Isometric (3D 等距视角)",
+      actionSequence: "Character Orthographic (角色三视图)",
+      workhoursSaved: 250,
+      cycleReducedPercent: 45,
+      costReducedPercent: 60, // Server compute saving
+      spikeInjected: false,
+      optimizedCorrectly: false
+    };
+
+
+    /* =========================================================================
+       1. BOOT SCREEN LOGIC
+       ========================================================================= */
+    const bootLines = [
+      "SYSTEM: AI-CORE V2.6.1 TERMINAL INITIALIZING...",
+      "HOST: ARCHITECT_GUAN_YIRU_PORTFOLIO",
+      "CHECKING SYSTEM PROTOCOLS...",
+      "LOADING: 履历数据库..................... [SUCCESS] 100%",
+      "LOADING: 项目战绩指数................... [SUCCESS] 100%",
+      "LOADING: 端云协同推理架构............... [SUCCESS] 100%",
+      "---------------------------------------------------",
+      "WARNING: 系统检测到三项重大研发危机 (CRITICAL ERRORS)",
+      "LOCATION: 表现层 WebGL 核心引擎底座沙盘",
+      "CRISIS 01: 广汽 XR 3D 美术资产离散，阻碍量产发布！",
+      "CRISIS 02: 联通多模态 NPC 数字人意识空洞生硬！",
+      "CRISIS 03: 跨端协同智能算力过载，识别率降至 82%！",
+      "---------------------------------------------------",
+      "提示: 紧急预热完毕，系统待命。请输入起航指令恢复引擎...",
+    ];
+
+    const bootConsole = document.getElementById('boot-console');
+    let bootLineIdx = 0;
+
+    function typeBootLines() {
+      if (bootLineIdx < bootLines.length) {
+        const lineDiv = document.createElement('div');
+        lineDiv.className = 'terminal-line';
+        bootConsole.appendChild(lineDiv);
+        
+        let charIdx = 0;
+        const currentText = bootLines[bootLineIdx];
+        
+        const typeInterval = setInterval(() => {
+          lineDiv.textContent += currentText[charIdx++];
+          sound.type();
+          bootConsole.scrollTop = bootConsole.scrollHeight;
+          
+          if (charIdx >= currentText.length) {
+            clearInterval(typeInterval);
+            bootLineIdx++;
+            setTimeout(typeBootLines, 200);
+          }
+        }, 12);
+      } else {
+        // 展示命令提示与起航按钮
+        sound.warning();
+        document.getElementById('boot-input-line').style.display = 'flex';
+      }
+    }
+
+    // 网页加载后立即运行 BOOT
+    window.addEventListener('load', () => {
+      setTimeout(typeBootLines, 800);
+    });
+
+    document.getElementById('btn-boot-start').addEventListener('click', () => {
+      sound.click();
+      sound.warp();
+      switchState('INTRO');
+      startIntroSequence();
+    });
+
+
+    /* =========================================================================
+       2. INTRO SCREEN LOGIC (Spaceship flying)
+       ========================================================================= */
+    let introTimer;
+    function startIntroSequence() {
+      spaceshipX = -80;
+      introProgress = 0;
+      warpActive = false;
+      
+      introTimer = setTimeout(() => {
+        proceedToConsole();
+      }, 7500); // 7.5秒后自动切换到主控制台
+    }
+
+    function proceedToConsole() {
+      clearTimeout(introTimer);
+      sound.clear();
+      switchState('CONSOLE');
+    }
+
+    document.getElementById('btn-intro-skip').addEventListener('click', () => {
+      proceedToConsole();
+    });
+
+    // 监听空格键直接跳过动画
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && state === 'INTRO') {
+        proceedToConsole();
+      }
+    });
+
+
+    /* =========================================================================
+       3. CONSOLE DASHBOARD & CRISES MANAGEMENT
+       ========================================================================= */
+    let resolvedModules = { A: false, B: false, C: false };
+    const operatorBubble = document.getElementById('operator-bubble');
+    const progressFill = document.getElementById('progress-fill');
+    const progressIndicator = document.getElementById('progress-indicator');
+    const progressText = document.getElementById('progress-text');
+    const logsTicker = document.getElementById('console-logs-ticker');
+
+    const operatorDialogs = {
+      init: "主控台已上线。我是 AI-Core 系统架构师官易如。\n当前引擎有三大模块超载并处于研发危机中。点击卡片前往修复它们，重新建立系统平衡！",
+      resolvedA: "【危机 A 已排除！】SOP工业化美术生产流线成功输出！在您选择的风格组合下，为项目节省了巨大工时！",
+      resolvedB: "【危机 B 已排除！】Agent 思考回路与 RAG 检索管线融合成功！多模态对话流完美建立！",
+      resolvedC: "【危机 C 已排除！】端云协同算力分布调配完毕！流量洪峰成功分流，识别率突破 94%！",
+      almostDone: "警告！所有系统组件已全部恢复至 100% 水平。引擎即将进入超载跃迁状态！准备进行 ROI 终期结算报告评估！"
+    };
+
+    function initConsole() {
+      typeOperatorBubble(operatorDialogs.init);
+      tickSystemLog("INFO: 危机主控台全面上线，等待分配算力...");
+      tickSystemLog("WARN: 模块 A、B、C 节点正面临毁灭性研发瓶颈！");
+      drawOperatorCharacter();
+    }
+
+    function typeOperatorBubble(text) {
+      operatorBubble.textContent = "";
+      let i = 0;
+      const t = setInterval(() => {
+        if (i < text.length) {
+          operatorBubble.textContent += text[i++];
+          sound.type();
+        } else {
+          clearInterval(t);
+        }
+      }, 15);
+    }
+
+    function tickSystemLog(text, isError = false) {
+      const logLine = document.createElement('div');
+      logLine.style.color = isError ? '#ff3333' : '#00ff66';
+      logLine.style.marginBottom = '2px';
+      logLine.textContent = `[${new Date().toLocaleTimeString()}] ${text}`;
+      logsTicker.appendChild(logLine);
+      
+      while (logsTicker.children.length > 5) {
+        logsTicker.removeChild(logsTicker.firstChild);
+      }
+    }
+
+    // 绘制可爱的像素角色 (Guan Yiru 像素形象)
+    function drawOperatorCharacter() {
+      const opCanvas = document.getElementById('operator-canvas');
+      const opCtx = opCanvas.getContext('2d');
+      opCanvas.width = 120;
+      opCanvas.height = 120;
+      
+      let frame = 0;
+      function animateOperator() {
+        if (state !== 'CONSOLE') return;
+        opCtx.clearRect(0, 0, 120, 120);
+        
+        const scale = 3;
+        opCtx.save();
+        opCtx.scale(scale, scale);
+        
+        // 1. 头皮/脸部底色
+        opCtx.fillStyle = '#ffdbac';
+        opCtx.fillRect(10, 12, 20, 20); // 脸
+        
+        // 2. 标志性帅气黑发 (官易如)
+        opCtx.fillStyle = '#1e1a24';
+        opCtx.fillRect(8, 8, 24, 6);   // 头发顶
+        opCtx.fillRect(7, 12, 4, 18);   // 左长发刘海
+        opCtx.fillRect(29, 12, 4, 18);  // 右发
+        opCtx.fillRect(10, 8, 20, 4);
+        
+        // 3. 科技眼镜 / 护目镜
+        opCtx.fillStyle = '#00ff66';
+        opCtx.fillRect(11, 16, 8, 4);
+        opCtx.fillRect(21, 16, 8, 4);
+        opCtx.fillStyle = 'rgba(0, 255, 102, 0.4)';
+        opCtx.fillRect(12, 17, 6, 2);
+        opCtx.fillRect(22, 17, 6, 2);
+        
+        // 4. 眨眼睛动画
+        let blink = (frame % 80 > 75);
+        if (blink) {
+          opCtx.fillStyle = '#1e1a24';
+          opCtx.fillRect(11, 16, 18, 4);
+        }
+
+        // 5. 衣服 (紫色赛博机师战斗服)
+        opCtx.fillStyle = '#bc00dd';
+        opCtx.fillRect(6, 32, 28, 12);
+        opCtx.fillStyle = '#ffffff';
+        opCtx.fillRect(18, 32, 4, 12);
+
+        // 6. 肩膀徽章
+        opCtx.fillStyle = '#ffaa00';
+        opCtx.fillRect(6, 34, 3, 2);
+        opCtx.fillRect(31, 34, 3, 2);
+
+        opCtx.restore();
+        frame++;
+        setTimeout(animateOperator, 100);
+      }
+      animateOperator();
+    }
+
+
+    /* =========================================================================
+       INTERACTION WINDOW SCENE CONTROLLER
+       ========================================================================= */
+    const panels = {
+      A: document.getElementById('panel-module-a'),
+      B: document.getElementById('panel-module-b'),
+      C: document.getElementById('panel-module-c')
+    };
+
+    function openModule(m) {
+      if (resolvedModules[m]) {
+        sound.click();
+        document.getElementById(`clear-card-${m.toLowerCase()}`).style.display = 'flex';
+        panels[m].classList.add('active');
+        return;
+      }
+      sound.click();
+      panels[m].classList.add('active');
+      tickSystemLog(`INFO: 算力端重定位至 Crisis Module [${m}]`);
+
+      if (m === 'A') initModuleAGrid();
+      if (m === 'B') initModuleBNPC();
+      if (m === 'C') initModuleCTopology();
+    }
+
+    function closeModule(m) {
+      sound.click();
+      panels[m].classList.remove('active');
+      document.getElementById(`clear-card-${m.toLowerCase()}`).style.display = 'none';
+    }
+
+
+    /* =========================================================================
+       MODULE A: SOP PIPELINE INDUSTRIAL ASSET RECONSTRUCTION
+       ========================================================================= */
+    const svgModelIcons = [
+      // 3D/2D 车辆
+      `<svg class="asset-icon-svg" viewBox="0 0 24 24"><path d="M19 8h-1V5H6v3H5c-1.1 0-2 .9-2 2v6h2c0 1.66 1.34 3 3 3s3-1.34 3-3h2c0 1.66 1.34 3 3 3s3-1.34 3-3h2v-6c0-1.1-.9-2-2-2zM6 7h12v1H6V7zm2 11c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1zm8 0c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1z"/></svg>`,
+      // 机甲
+      `<svg class="asset-icon-svg" viewBox="0 0 24 24"><path d="M19 8h-2V7c0-2.76-2.24-5-5-5S7 4.24 7 7v1H5c-1.1 0-2 .9-2 2v8c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2v-8c0-1.1-.9-2-2-2zm-9-1c0-1.1.9-2 2-2s2 .9 2 2v1h-4V7zm4 10h-4v-2h4v2z"/></svg>`
+    ];
+
+    function initModuleAGrid() {
+      const grid = document.getElementById('module-a-grid');
+      grid.innerHTML = "";
+      for (let i = 0; i < 16; i++) {
+        const slot = document.createElement('div');
+        slot.className = 'asset-slot';
+        slot.textContent = "[EMPTY]";
+        grid.appendChild(slot);
+      }
+      document.getElementById('module-a-scanner').style.width = '0%';
+      document.getElementById('module-a-status').textContent = "当前状态: 等待配置 SOP 生产管线参数...";
+      document.getElementById('btn-module-a-action').classList.remove('btn-disabled');
+    }
+
+    function runModuleASOPSequence() {
+      sound.click();
+      
+      // 读取配置
+      const styleSelect = document.getElementById('module-a-style');
+      const sequenceSelect = document.getElementById('module-a-sequence');
+      
+      ledger.renderStyle = styleSelect.value;
+      ledger.actionSequence = sequenceSelect.value;
+      
+      // 根据不同的 SOP 参数计算 ROI 账本数据
+      if (ledger.renderStyle.includes("2D")) {
+        ledger.workhoursSaved = 400;
+        ledger.cycleReducedPercent = 55;
+      } else {
+        ledger.workhoursSaved = 250;
+        ledger.cycleReducedPercent = 45;
+      }
+
+      const btn = document.getElementById('btn-module-a-action');
+      btn.classList.add('btn-disabled');
+
+      const slots = document.querySelectorAll('.asset-slot');
+      let step = 0;
+      let scanBar = document.getElementById('module-a-scanner');
+      
+      // SOP 四阶段推演真实 Canvas / DOM 视觉模拟
+      const sopInterval = setInterval(() => {
+        step += 1;
+        scanBar.style.width = `${(step / 20) * 100}%`;
+        
+        if (step <= 5) {
+          // 阶段一：提示词神经网络解析
+          document.getElementById('module-a-status').innerHTML = `<span style="color:#bc00dd;">[SOP STAGE 1: PROMPT PARSING]</span> ➔ 解析LLM生成描述词...`;
+          slots.forEach(slot => {
+            slot.textContent = "[PARSING]";
+            slot.style.color = "#bc00dd";
+            if (Math.random() > 0.8) sound.type();
+          });
+        } 
+        else if (step <= 10) {
+          // 阶段二：灰模打底
+          document.getElementById('module-a-status').innerHTML = `<span style="color:#ffaa00;">[SOP STAGE 2: BASE MESH & WIREFRAME]</span> ➔ 3D拓扑/分镜草图建立中...`;
+          slots.forEach(slot => {
+            slot.textContent = "[SKETCH]";
+            slot.style.border = "2px dashed #ffaa00";
+            slot.style.color = "#ffaa00";
+            if (Math.random() > 0.8) sound.type();
+          });
+        } 
+        else if (step <= 15) {
+          // 阶段三：材质着色编译
+          document.getElementById('module-a-status').innerHTML = `<span style="color:#00ff66;">[SOP STAGE 3: TEXTURING & RENDERING]</span> ➔ AIGC 材质编译及着色序列执行中...`;
+          slots.forEach(slot => {
+            slot.textContent = "[COLORING]";
+            slot.style.border = "2px solid #00ff66";
+            slot.style.color = "#00ff66";
+            if (Math.random() > 0.8) sound.type();
+          });
+        } 
+        else if (step <= 20) {
+          // 阶段四：高保真模型及精灵图导出 (AI 资产注入)
+          document.getElementById('module-a-status').innerHTML = `<span style="color:#ffffff;">[SOP STAGE 4: PIPELINE EXPORT]</span> ➔ 正在导出高保真 ${ledger.renderStyle} 工业级资产...`;
+          
+          slots.forEach((slot, i) => {
+            slot.textContent = "";
+            slot.classList.add('glowing');
+            slot.style.border = "2px solid #00ff66";
+            
+            if (ledger.renderStyle.includes("3D")) {
+              // 注入真实 3D GLB 建筑模型 (使用 Google model-viewer 渲染)
+              // 使用本地相对路径以绕过浏览器本地 CORS 限制 (配合 run_dashboard.py 运行)
+              const glbs = [
+                "model1.glb",
+                "model2.glb",
+                "model3.glb"
+              ];
+              const glbUrl = glbs[i % 3];
+              
+              slot.innerHTML = `
+                <model-viewer src="${glbUrl}" 
+                              auto-rotate 
+                              camera-controls 
+                              interaction-prompt="none" 
+                              shadow-intensity="1" 
+                              style="width: 100%; height: 100%; --poster-color: transparent; background-color: transparent;">
+                  <div slot="error" style="font-size:6px; color:#ffaa00; text-align:center; padding:10px; line-height:1.4;">
+                    [CORS限制/文件缺失]<br>
+                    请双击运行<br>run_dashboard.py
+                  </div>
+                </model-viewer>
+              `;
+            } else {
+              // 注入 2D 像素转身帧动画 Sprite Sheet
+              slot.innerHTML = `
+                <svg viewBox="0 0 32 32" style="width: 45px; height: 45px; image-rendering: pixelated; margin: auto;">
+                  <style>
+                    @keyframes frameAnim1 { 0%, 24% { opacity: 1; } 25%, 100% { opacity: 0; } }
+                    @keyframes frameAnim2 { 0%, 24% { opacity: 0; } 25%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+                    @keyframes frameAnim3 { 0%, 49% { opacity: 0; } 50%, 74% { opacity: 1; } 75%, 100% { opacity: 0; } }
+                    @keyframes frameAnim4 { 0%, 74% { opacity: 0; } 75%, 100% { opacity: 1; } }
+                    .spr-part { stroke: #000000; stroke-width: 0.5; }
+                  </style>
+                  
+                  <!-- Front -->
+                  <g style="animation: frameAnim1 2s infinite steps(1);">
+                    <rect class="spr-part" x="12" y="4" width="8" height="8" fill="#bc00dd" />
+                    <rect x="14" y="8" width="2" height="2" fill="#00ff66" />
+                    <rect x="18" y="8" width="2" height="2" fill="#00ff66" />
+                    <rect class="spr-part" x="10" y="12" width="12" height="10" fill="#220033" />
+                    <rect x="13" y="14" width="6" height="4" fill="#00ff66" />
+                    <rect class="spr-part" x="11" y="22" width="3" height="7" fill="#ffaa00" />
+                    <rect class="spr-part" x="18" y="22" width="3" height="7" fill="#ffaa00" />
+                  </g>
+
+                  <!-- Left -->
+                  <g style="animation: frameAnim2 2s infinite steps(1);">
+                    <rect class="spr-part" x="12" y="4" width="8" height="8" fill="#bc00dd" />
+                    <rect x="13" y="8" width="2" height="2" fill="#00ff66" />
+                    <rect class="spr-part" x="12" y="12" width="8" height="10" fill="#220033" />
+                    <rect x="13" y="14" width="3" height="4" fill="#00ff66" />
+                    <rect class="spr-part" x="14" y="22" width="4" height="7" fill="#ffaa00" />
+                  </g>
+
+                  <!-- Back -->
+                  <g style="animation: frameAnim3 2s infinite steps(1);">
+                    <rect class="spr-part" x="12" y="4" width="8" height="8" fill="#bc00dd" />
+                    <rect class="spr-part" x="10" y="12" width="12" height="10" fill="#220033" />
+                    <rect class="spr-part" x="11" y="22" width="3" height="7" fill="#ffaa00" />
+                    <rect class="spr-part" x="18" y="22" width="3" height="7" fill="#ffaa00" />
+                  </g>
+
+                  <!-- Right -->
+                  <g style="animation: frameAnim4 2s infinite steps(1);">
+                    <rect class="spr-part" x="12" y="4" width="8" height="8" fill="#bc00dd" />
+                    <rect x="19" y="8" width="2" height="2" fill="#00ff66" />
+                    <rect class="spr-part" x="12" y="12" width="8" height="10" fill="#220033" />
+                    <rect x="18" y="14" width="3" height="4" fill="#00ff66" />
+                    <rect class="spr-part" x="14" y="22" width="4" height="7" fill="#ffaa00" />
+                  </g>
+                </svg>
+              `;
+            }
+          });
+          
+          if (step === 20) {
+            clearInterval(sopInterval);
+            completeModuleA();
+          }
+        }
+      }, 200);
+    }
+
+    function completeModuleA() {
+      sound.clear();
+      createExplosion(600, 375, ['#bc00dd', '#00ff66', '#ffffff']);
+      
+      setTimeout(() => {
+        // 动态改写关卡清空卡的文本显示
+        const clearContainer = document.getElementById('clear-card-a');
+        clearContainer.innerHTML = `
+          <div class="clear-title">MISSION A CLEAR // SOP 管线建立成功</div>
+          <div class="clear-item">采用 <span class="clear-num">${ledger.renderStyle}</span> 工业化渲染，分发 3D 营销资产。</div>
+          <div class="clear-item">所选的 <span class="clear-num">${ledger.actionSequence}</span> 参数，成功节省原画/拓扑工时 <span class="clear-num">${ledger.workhoursSaved} 小时</span>！</div>
+          <div class="clear-item">资产发布管线周期成功缩短 <span class="clear-num">${ledger.cycleReducedPercent}%</span>！</div>
+          <div class="clear-item">业务落地：覆盖 <span class="clear-num">广汽传祺、联通元宇宙平台</span> 等重点营销终端。</div>
+          <button class="btn-pixel btn-purple clear-close-btn" onclick="resolveModule('A')">封存成果，返回控制台 [ENTER]</button>
+        `;
+        clearContainer.style.display = 'flex';
+      }, 500);
+    }
+
+
+    /* =========================================================================
+       MODULE B: Agent Thought Process & Multi-Agent Routing
+       ========================================================================= */
+    const npcResponsesSOP = {
+      '项目|经历|介绍|主导|数字人': "在我主导联通数字人规划中，我们突破多模态交互核心。核心突破包含：打通 DECA、GFP-GAN 高精度三维表情重建，使用 NeRF 技术极大缩短建模周期，融合 SLAM 3D 传感器。作为 PM 兼产品负责人，不仅成功设计了技术架构，更成功探索了商业闭环交付路径！",
+      '收入|业绩|成果|挣钱|元宇宙': "亮眼商业回报：该数字人上线后，直接拉动全网新通信用户突破 1000 万人，新增付费用户数超 300 万，直接及间接拉升联通全网收入超过 2 亿元！在专利成果上，我还主导申报了 15 个发明专利，20 个软件著作权，真正做到了技术向商业价值的强力兑现！",
+      '技术|算法|模型|AI|底层': "底层深度技术协同：端侧采用轻量级算力识别（如 PLFD+DNN），云端采用 Llama 2 及 NeRF 高并发渲染；数据中心采用 AIGC 管线将车型资产进行模型参数化，实现多模态与三维空间资产的完美结合，让 NPC 能够根据上下文和用户的自然表情实时反馈！",
+      '难点|挑战|困难|解决': "最大难点是复杂的跨端算力与医疗卫健数据异构治理。在广汽 3D 资产项目中，要搞定离散的模型资产；在海南卫健委项目中，我们需要互联 12 家三甲及 200 家社区医疗系统！我通过制定严格的标准化数据清洗规范和敏捷双周迭代，把海南省卫健委系统的应急效率直接提升了 60%！"
+    };
+
+    const defaultNpcResponseSOP = "您好！我是官易如的数字人分身。我在海南卫健委应急中心、广汽 3D 资产量产项目、联通 2 亿级数字人项目中都有全生命周期实战经验。我精通 PMP 体系，拥有极强的大厂 0-1 架构产品落地能力。欢迎随时面试！";
+
+    // 思考链路流式日志数据
+    const thoughtLogs = {
+      '项目|经历|介绍|主导|数字人': [
+        "▷ [意图识别] 检测到高频关键词 \"经历/项目/介绍\"... \n  ➔ 系统判定：个人履历核心检索模式启动！",
+        "▷ [子任务路由] Subagent-RAG-Ranger-01 正式受命编排 ➔ \n  检索本地嵌入文件 \"Guan_Yiru_Resume_Embeds.db\"...",
+        "▷ [检索召回] RAG召回得分: 0.98. \n  检索关键字: 【主导联通数字人规划】 / 【表情人脸高保真重建 DECA】 / 【NeRF极速渲染】",
+        "▷ [情感模块加载] 载入情感偏置: Professional & Dynamic \n  表情控制同步 ➔ 判定微表情 = [自信微笑/高频点头] \n  声控特征 ➔ 频幅调节 = High",
+        "▷ [决策输出] 情感、RAG与多模态帧融合完成！启动流式文字及动作包同步下发指令..."
+      ],
+      '收入|业绩|成果|挣钱|元宇宙': [
+        "▷ [意图识别] 检测到敏感财务词 \"收入/业绩/成果/钱\"... \n  ➔ 系统判定：商业落地商业闭环评估模式！",
+        "▷ [子任务路由] Subagent-ROI-Audit-02 授权检索 ➔ \n  检索关键词: 【数字人商业贡献】 / 【拉升联通收入数据】 / 【著作权专利数量】",
+        "▷ [检索召回] 核心履历指标匹配完成 (得分: 0.99) \n  ➔ 调取数据：用户增量 1000万, 新增付费 300万+, 收入超 2亿元, 专利 15项, 软著 20项",
+        "▷ [情感模块加载] 载入态度偏置: Result-Driven & Precise \n  同步面部肌肉微动 ➔ 情绪状态 = [严肃自豪]",
+        "▷ [决策输出] ROI 数据校验完毕。多模态合并包下达！"
+      ],
+      '技术|算法|模型|AI|底层': [
+        "▷ [意图识别] 检测到核心技术词 \"技术/算法/模型/底层\"... \n  ➔ 系统判定：底层技术能力栈推演！",
+        "▷ [子任务路由] Subagent-Tech-Consultant-03 开始寻路 ➔ \n  检索范围: 【端侧轻量 PLFD】 / 【NeRF 3D重建】 / 【Llama 2】 / 【端云协同】",
+        "▷ [检索召回] 技术召回片段命中成功 (得分: 0.95) \n  ➔ 抓取底层：PLFD+DNN, DECA, NeRF, 跨端协同推理, Llama 2 开源大模型设计",
+        "▷ [情感模块加载] 载入状态偏置: Scientific & Rigorous \n  微表情特征 ➔ 思考状态眼球微动, 眉毛微抬",
+        "▷ [决策输出] 底层技术数据打包。融合流式打字输出引擎启动！"
+      ],
+      '难点|挑战|困难|解决': [
+        "▷ [意图识别] 捕获压力及危机词 \"难点/挑战/困难\"... \n  ➔ 系统判定：跨部门利益者管理及抗压攻关能力！",
+        "▷ [子任务路由] Subagent-Crisis-Manager-04 路由召回 ➔ \n  检索主题: 【海南省卫健委12家三甲互联难题】 / 【数据清洗异常与清洗规范】 / 【应急响应+60%】",
+        "▷ [检索召回] 攻坚数据提取完毕 (得分: 0.96) \n  ➔ 召回记录：双周敏捷管理、PMP标准规范、打通全省200家卫生中心、医疗响应效能跨越提升 60%",
+        "▷ [情感模块加载] 载入情绪特征: Persistent & Solution-Oriented \n  面部表情 ➔ [坚毅目光]",
+        "▷ [决策输出] 攻坚成果打包下达。多模态合并就绪！"
+      ]
+    };
+
+    const defaultThoughtLog = [
+      "▷ [意图识别] 未捕获特定商业或技术高频词 ➔ \n  系统默认进入：通用高管自荐与产品经理职责描述意图。",
+      "▷ [子任务路由] Subagent-General-Agent 受理 ➔ \n  检索本地个人全局画像：0-1 架构产品落地实力 / PMP认证项目经理 / 北京理工大学数字媒体技术学术底色...",
+      "▷ [情感模块加载] 载入通用求职特征 ➔ 语气偏置: Warm & Sincere \n  微表情控制 ➔ 表情状态 = [自然亲和]",
+      "▷ [决策输出] 通用多模态对话决策树合并成功！流式输出下发中..."
+    ];
+
+    function initModuleBNPC() {
+      drawNPCCharacter();
+      document.getElementById('btn-module-b-complete').style.display = 'none'; // 初始隐藏，引导面试官提问交互
+      document.getElementById('thought-log').innerHTML = "[STANDBY] 意图决策引擎正处于监听待命状态...";
+    }
+
+    function askNPCSOP(question) {
+      document.getElementById('npc-user-input').value = question;
+      sendNPCSOPMessage();
+    }
+
+    function sendNPCSOPMessage() {
+      const inputEl = document.getElementById('npc-user-input');
+      const text = inputEl.value.trim();
+      if (!text) return;
+      
+      sound.click();
+      appendChatBubble(text, 'user');
+      inputEl.value = "";
+
+      // 模糊匹配预设回答
+      let responseText = defaultNpcResponseSOP;
+      let logsToStream = defaultThoughtLog;
+
+      for (let key in npcResponsesSOP) {
+        const regex = new RegExp(key, 'i');
+        if (regex.test(text)) {
+          responseText = npcResponsesSOP[key];
+          logsToStream = thoughtLogs[key];
+          break;
+        }
+      }
+
+      // 同步启动 NPC 回答与 Agent 思考链路流式输出 (SOP升级)
+      setTimeout(() => {
+        appendChatBubbleStream(responseText);
+        streamThoughtLogs(logsToStream);
+      }, 400);
+
+      // 用户进行提问后，延时展示“已验证 NPC 觉醒成功”闭环按钮
+      setTimeout(() => {
+        const completeBtn = document.getElementById('btn-module-b-complete');
+        completeBtn.style.display = 'inline-block';
+        completeBtn.style.boxShadow = '0 0 15px #ffaa00';
+      }, 1200);
+    }
+
+    function showClearCardB() {
+      sound.clear();
+      createExplosion(600, 375, ['#ffaa00', '#00ff66', '#ffffff']);
+      document.getElementById('clear-card-b').style.display = 'flex';
+    }
+
+    function streamThoughtLogs(logsArray) {
+      const thoughtLogEl = document.getElementById('thought-log');
+      thoughtLogEl.innerHTML = "";
+      
+      let lineIdx = 0;
+      function printNextLogLine() {
+        if (lineIdx < logsArray.length) {
+          const lineDiv = document.createElement('div');
+          lineDiv.style.marginBottom = '8px';
+          lineDiv.style.borderLeft = '2px solid #00ff66';
+          lineDiv.style.paddingLeft = '6px';
+          thoughtLogEl.appendChild(lineDiv);
+
+          let charIdx = 0;
+          const currentText = logsArray[lineIdx];
+          
+          const interval = setInterval(() => {
+            lineDiv.textContent += currentText[charIdx++];
+            sound.type();
+            thoughtLogEl.scrollTop = thoughtLogEl.scrollHeight;
+            
+            if (charIdx >= currentText.length) {
+              clearInterval(interval);
+              lineIdx++;
+              setTimeout(printNextLogLine, 250);
+            }
+          }, 8);
+        }
+      }
+      printNextLogLine();
+    }
+
+    function appendChatBubble(text, sender) {
+      const history = document.getElementById('npc-history');
+      const bubble = document.createElement('div');
+      bubble.className = `chat-bubble ${sender}`;
+      bubble.textContent = text;
+      history.appendChild(bubble);
+      history.scrollTop = history.scrollHeight;
+    }
+
+    function appendChatBubbleStream(text) {
+      const history = document.getElementById('npc-history');
+      const bubble = document.createElement('div');
+      bubble.className = 'chat-bubble npc';
+      history.appendChild(bubble);
+      
+      let charIdx = 0;
+      const t = setInterval(() => {
+        if (charIdx < text.length) {
+          bubble.textContent += text[charIdx++];
+          sound.type();
+          history.scrollTop = history.scrollHeight;
+        } else {
+          clearInterval(t);
+        }
+      }, 15);
+    }
+
+
+    /* =========================================================================
+       MODULE C: EDGE-CLOUD COMPUTE SYNERGY (Traffic Injection & Range Slider)
+       ========================================================================= */
+    let topoCanvasSOP, topoCtxSOP;
+    let topoAnimFrameSOP;
+    let isSpiked = false;
+    let sliderValue = 1; // 1: Cloud, 2: Edge, 3: Terminal
+    
+    let topoNodesSOP = [
+      { x: 100, y: 220, label: "轻量终端 (PLFD+DNN)", color: "#ff3333", size: 10 },
+      { x: 100, y: 380, label: "智能终端 DNN", color: "#ff3333", size: 10 },
+      { x: 300, y: 300, label: "边缘侧 (缓存 NeRF)", color: "#ffaa00", size: 14 },
+      { x: 500, y: 150, label: "云端核心推理 GPU", color: "#bc00dd", size: 18 },
+      { x: 500, y: 450, label: "云端大语言矩阵 LLM", color: "#bc00dd", size: 18 }
+    ];
+
+    function initModuleCTopology() {
+      topoCanvasSOP = document.getElementById('topology-canvas');
+      topoCtxSOP = topoCanvasSOP.getContext('2d');
+      topoCanvasSOP.width = 600;
+      topoCanvasSOP.height = 420;
+      
+      // 重置为全云端非优化状态
+      isSpiked = false;
+      sliderValue = 1;
+      document.getElementById('compute-slider').value = 1;
+      document.getElementById('compute-slider').disabled = false;
+      document.getElementById('slider-val-text').textContent = "Cloud Only (全云端推理)";
+      document.getElementById('slider-val-text').style.color = "#ff3333";
+
+      topoNodesSOP[0].color = "#ff3333";
+      topoNodesSOP[1].color = "#ff3333";
+      topoNodesSOP[2].color = "#ffaa00";
+      topoNodesSOP[3].color = "#bc00dd";
+      topoNodesSOP[4].color = "#bc00dd";
+
+      document.getElementById('topo-latency').textContent = "120ms (Spike)";
+      document.getElementById('topo-latency').style.color = "#ff3333";
+      document.getElementById('topo-load').textContent = "92% (Overheat)";
+      document.getElementById('topo-load').style.color = "#ff3333";
+      document.getElementById('topo-success').textContent = "82% (Critical)";
+      document.getElementById('topo-success').style.color = "#ffaa00";
+
+      document.getElementById('btn-spike-inject').classList.remove('btn-disabled');
+      document.getElementById('btn-module-c-action').classList.add('btn-disabled');
+
+      // 初始化拓扑红点粒子
+      generateFlowParticles(2.0, "#ff3333");
+
+      function drawTopologySOP() {
+        if (state !== 'CONSOLE') return;
+        topoCtxSOP.clearRect(0, 0, 600, 420);
+
+        // 背景微弱发光网格代表算力基座
+        topoCtxSOP.strokeStyle = isSpiked ? 'rgba(255, 51, 51, 0.08)' : 'rgba(0, 255, 102, 0.05)';
+        topoCtxSOP.lineWidth = 1;
+        for(let gx=0; gx<600; gx+=30) {
+          topoCtxSOP.beginPath();
+          topoCtxSOP.moveTo(gx, 0); topoCtxSOP.lineTo(gx, 420);
+          topoCtxSOP.stroke();
+        }
+
+        // 1. 连线
+        topoCtxSOP.lineWidth = 2;
+        if (sliderValue === 3) {
+          topoCtxSOP.strokeStyle = 'rgba(0, 255, 102, 0.5)';
+        } else if (sliderValue === 2) {
+          topoCtxSOP.strokeStyle = 'rgba(255, 170, 0, 0.4)';
+        } else {
+          topoCtxSOP.strokeStyle = 'rgba(255, 51, 51, 0.3)';
+        }
+        
+        topoCtxSOP.beginPath();
+        // 连线端 ➔ 边 ➔ 云
+        topoCtxSOP.moveTo(topoNodesSOP[0].x, topoNodesSOP[0].y);
+        topoCtxSOP.lineTo(topoNodesSOP[2].x, topoNodesSOP[2].y);
+        topoCtxSOP.moveTo(topoNodesSOP[1].x, topoNodesSOP[1].y);
+        topoCtxSOP.lineTo(topoNodesSOP[2].x, topoNodesSOP[2].y);
+        topoCtxSOP.moveTo(topoNodesSOP[2].x, topoNodesSOP[2].y);
+        topoCtxSOP.lineTo(topoNodesSOP[3].x, topoNodesSOP[3].y);
+        topoCtxSOP.moveTo(topoNodesSOP[2].x, topoNodesSOP[2].y);
+        topoCtxSOP.lineTo(topoNodesSOP[4].x, topoNodesSOP[4].y);
+        topoCtxSOP.stroke();
+
+        // 2. 流动粒子渲染
+        flowParticles.forEach(p => {
+          p.t += p.speed;
+          if (p.t >= 1) p.t = 0;
+          let cx = p.from.x + (p.to.x - p.from.x) * p.t;
+          let cy = p.from.y + (p.to.y - p.from.y) * p.t;
+          
+          topoCtxSOP.fillStyle = p.color;
+          topoCtxSOP.beginPath();
+          topoCtxSOP.arc(cx, cy, isSpiked ? 4 : 3, 0, Math.PI * 2);
+          topoCtxSOP.fill();
+        });
+
+        // 3. 绘制节点
+        topoNodesSOP.forEach(node => {
+          topoCtxSOP.fillStyle = node.color;
+          topoCtxSOP.beginPath();
+          topoCtxSOP.arc(node.x, node.y, node.size, 0, Math.PI*2);
+          topoCtxSOP.fill();
+          
+          topoCtxSOP.strokeStyle = 'rgba(255,255,255,0.2)';
+          topoCtxSOP.lineWidth = 4;
+          topoCtxSOP.stroke();
+
+          topoCtxSOP.fillStyle = '#ffffff';
+          topoCtxSOP.font = '7px "Press Start 2P"';
+          topoCtxSOP.fillText(node.label, node.x - 20, node.y - node.size - 8);
+        });
+
+        topoAnimFrameSOP = requestAnimationFrame(drawTopologySOP);
+      }
+      cancelAnimationFrame(topoAnimFrameSOP);
+      drawTopologySOP();
+    }
+
+    function generateFlowParticles(speedMultiplier, color) {
+      flowParticles = [];
+      for (let i = 0; i < 28; i++) {
+        flowParticles.push({
+          from: topoNodesSOP[Math.floor(Math.random() * 2)],
+          to: topoNodesSOP[2],
+          t: Math.random(),
+          speed: (0.005 + Math.random()*0.005) * speedMultiplier,
+          color: color
+        });
+        flowParticles.push({
+          from: topoNodesSOP[2],
+          to: topoNodesSOP[3 + Math.floor(Math.random() * 2)],
+          t: Math.random(),
+          speed: (0.003 + Math.random()*0.004) * speedMultiplier,
+          color: color
+        });
+      }
+    }
+
+    // 流量洪峰注入 (SOP升级点)
+    function injectTrafficSpike() {
+      sound.warning();
+      isSpiked = true;
+      
+      // 全红闪烁告警
+      createExplosion(300, 210, ['#ff3333', '#ffffff']);
+      tickSystemLog("ALERT: 检测到高并发流量洪峰注入！算力告急！", true);
+      
+      document.getElementById('topo-latency').textContent = "158ms (Extreme Spike)";
+      document.getElementById('topo-latency').style.color = "#ff3333";
+      document.getElementById('topo-load').textContent = "98% (Overheat Alarm)";
+      document.getElementById('topo-load').style.color = "#ff3333";
+      document.getElementById('topo-success').textContent = "76% (Failure Danger)";
+      document.getElementById('topo-success').style.color = "#ff3333";
+
+      // 使流量粒子变红、变大、超高频拥堵流动
+      generateFlowParticles(0.5, "#ff3333"); // 拥堵慢速红粒子
+      
+      document.getElementById('btn-spike-inject').classList.add('btn-disabled');
+    }
+
+    // 滑动条控制端云算力负载动态分流 (SOP升级点)
+    function handleComputeSliderChange(val) {
+      sound.click();
+      sliderValue = parseInt(val);
+      
+      if (!isSpiked) {
+        // 若没有注入洪峰，强制注入以体验过程
+        injectTrafficSpike();
+      }
+
+      const valText = document.getElementById('slider-val-text');
+      
+      if (sliderValue === 1) {
+        valText.textContent = "Cloud Only (全云端推理)";
+        valText.style.color = "#ff3333";
+        topoNodesSOP[0].color = "#ff3333";
+        topoNodesSOP[1].color = "#ff3333";
+        generateFlowParticles(0.5, "#ff3333");
+      } 
+      else if (sliderValue === 2) {
+        valText.textContent = "Edge Cache (边缘侧缓存)";
+        valText.style.color = "#ffaa00";
+        topoNodesSOP[0].color = "#ffaa00";
+        topoNodesSOP[1].color = "#ffaa00";
+        topoNodesSOP[2].color = "#ffaa00";
+        
+        document.getElementById('topo-latency').textContent = "65ms (Optimizing)";
+        document.getElementById('topo-latency').style.color = "#ffaa00";
+        document.getElementById('topo-load').textContent = "60% (Medium)";
+        document.getElementById('topo-load').style.color = "#ffaa00";
+        document.getElementById('topo-success').textContent = "88% (Normal)";
+        document.getElementById('topo-success').style.color = "#ffaa00";
+        
+        generateFlowParticles(1.8, "#ffaa00");
+      } 
+      else if (sliderValue === 3) {
+        valText.textContent = "Terminal PLFD+DNN (端云协同轻量化)";
+        valText.style.color = "#00ff66";
+        topoNodesSOP[0].color = "#00ff66";
+        topoNodesSOP[1].color = "#00ff66";
+        topoNodesSOP[2].color = "#00ff66";
+        topoNodesSOP[3].color = "#00ff66";
+        topoNodesSOP[4].color = "#00ff66";
+        
+        document.getElementById('topo-latency').textContent = "22ms (Cooling Normal)";
+        document.getElementById('topo-latency').style.color = "#00ff66";
+        document.getElementById('topo-load').textContent = "38% (Optimized)";
+        document.getElementById('topo-load').style.color = "#00ff66";
+        document.getElementById('topo-success').textContent = "94% (Excellent)";
+        document.getElementById('topo-success').style.color = "#00ff66";
+        
+        generateFlowParticles(3.0, "#00ff66"); // 高速绿粒子流畅通过
+        
+        // 激活优化成功按钮
+        document.getElementById('btn-module-c-action').classList.remove('btn-disabled');
+      }
+    }
+
+    function runModuleCSOPSequence() {
+      // 成功优化
+      ledger.optimizedCorrectly = true;
+      sound.clear();
+      createExplosion(600, 375, ['#00ff66', '#ffffff']);
+      
+      setTimeout(() => {
+        document.getElementById('clear-card-c').style.display = 'flex';
+      }, 500);
+    }
+
+
+    /* =========================================================================
+       MODULES COMMITTALS & RESOLUTION
+       ========================================================================= */
+    function resolveModule(m) {
+      sound.click();
+      closeModule(m);
+      
+      resolvedModules[m] = true;
+      
+      const card = document.getElementById(`card-crisis-${m.toLowerCase()}`);
+      card.classList.add('resolved');
+      document.getElementById(`badge-${m.toLowerCase()}`).textContent = "RESOLVED";
+      document.getElementById(`btn-crisis-${m.toLowerCase()}`).classList.add('btn-disabled');
+      document.getElementById(`btn-crisis-${m.toLowerCase()}`).textContent = "管线运行中";
+
+      let doneCount = Object.values(resolvedModules).filter(Boolean).length;
+      let percent = Math.round((doneCount / 3) * 100);
+      
+      progressFill.style.width = `${percent}%`;
+      progressIndicator.style.width = `${percent}%`;
+      progressText.textContent = `${percent}%`;
+
+      tickSystemLog(`SUCCESS: 危机模块 [${m}] SOP 管线部署上线！`);
+
+      if (doneCount === 1) {
+        typeOperatorBubble(operatorDialogs.resolvedA);
+      } else if (doneCount === 2) {
+        typeOperatorBubble(operatorDialogs.resolvedB);
+      } else if (doneCount === 3) {
+        document.getElementById('engine-status-light').classList.add('active');
+        document.getElementById('engine-status-light').style.animation = 'none';
+        
+        typeOperatorBubble(operatorDialogs.almostDone);
+        tickSystemLog("CRITICAL WARNING: 全引擎组件恢复。超载能量矩阵就绪！");
+
+        // 终极 Hook 跃迁按钮
+        setTimeout(() => {
+          const actionBtn = document.createElement('button');
+          actionBtn.className = 'btn-pixel btn-amber';
+          actionBtn.style.position = 'absolute';
+          actionBtn.style.bottom = '30px';
+          actionBtn.style.right = '30px';
+          actionBtn.style.zIndex = '999';
+          actionBtn.textContent = '激活超载跃迁 & 生成重构建议书 [ENTER]';
+          actionBtn.onclick = () => runHyperdriveSettlement();
+          document.getElementById('console-screen').appendChild(actionBtn);
+        }, 1500);
+      }
+    }
+
+    function runHyperdriveSettlement() {
+      sound.warp();
+      warpActive = true;
+      warpFactor = 3;
+      
+      createExplosion(600, 375, ['#ffaa00', '#bc00dd', '#00ff66', '#ffffff']);
+      
+      setTimeout(() => {
+        switchState('SETTLEMENT');
+      }, 1500);
+    }
+
+
+    /* =========================================================================
+       4. SETTLEMENT SCREEN: ROI DYNAMIC SUGGESTION PRINTER
+       ========================================================================= */
+    function initSettlement() {
+      warpActive = false;
+      
+      // 1. 逐步展开技能分值进度条动画
+      setTimeout(() => { document.getElementById('sb-1').style.width = '90%'; }, 200);
+      setTimeout(() => { document.getElementById('sb-2').style.width = '85%'; }, 400);
+      setTimeout(() => { document.getElementById('sb-3').style.width = '88%'; }, 600);
+      setTimeout(() => { document.getElementById('sb-4').style.width = '95%'; }, 800);
+
+      // 2. 绘制山形波状雷达技能图 Canvas
+      setTimeout(() => {
+        drawRadarCanvas();
+      }, 1000);
+
+      // 3. 终极大闭环：针式终端打印机模拟，流式输出重构建议书！
+      setTimeout(() => {
+        printDynamicProposal();
+      }, 1800);
+    }
+
+    function printDynamicProposal() {
+      const proposalBox = document.getElementById('dynamic-proposal-box');
+      proposalBox.style.display = 'block';
+      proposalBox.innerHTML = "";
+      
+      const proposalText = `◈ 智能引擎底座重构建议书 (SOP 推演报告) ◈
+============================================================
+基于您刚才在沙盘系统中的战略部署与 SOP 调试：
+由于您在模块 A 选择了量产参数：
+ ➔ 渲染风格 = [${ledger.renderStyle}]
+ ➔ 动作序列 = [${ledger.actionSequence}]
+我们预期为您的当前项目节省原画及拓扑工时：【 ${ledger.workhoursSaved} 小时 】，缩短 【 ${ledger.cycleReducedPercent}% 】 美术生产管线周期！
+
+在模块 C 推演中：您成功完成了端云算力协同架构的分流 ➔
+ ➔ 系统并发服务器集群负担成功分流，算力成本降低：【 60% 】！
+ ➔ 多模态数字人响应时延稳定在优秀水位：【 0.5 秒内 】！
+
+结论：此套引擎底座系统可完全平替人工流程，达成实质降本增效。
+官易如 (Guan Yiru) 已就绪，扫码即可获取完整落地架构源码及对接文档。`;
+
+      let charIdx = 0;
+      const printInterval = setInterval(() => {
+        if (charIdx < proposalText.length) {
+          proposalBox.textContent += proposalText[charIdx++];
+          sound.type();
+        } else {
+          clearInterval(printInterval);
+          sound.clear();
+        }
+      }, 12);
+    }
+
+    function drawRadarCanvas() {
+      const rCanvas = document.getElementById('radar-canvas');
+      const rCtx = rCanvas.getContext('2d');
+      rCanvas.width = 400;
+      rCanvas.height = 140;
+      
+      rCtx.clearRect(0, 0, 400, 140);
+      
+      // 绘制山形发光图
+      rCtx.fillStyle = 'rgba(255, 170, 0, 0.15)';
+      rCtx.strokeStyle = '#ffaa00';
+      rCtx.lineWidth = 3;
+      
+      rCtx.beginPath();
+      rCtx.moveTo(0, 140);
+      rCtx.bezierCurveTo(80, 20, 120, 20, 180, 140);
+      rCtx.fill();
+      rCtx.stroke();
+      
+      rCtx.fillStyle = 'rgba(188, 0, 221, 0.15)';
+      rCtx.strokeStyle = '#bc00dd';
+      rCtx.beginPath();
+      rCtx.moveTo(120, 140);
+      rCtx.bezierCurveTo(180, 40, 220, 40, 300, 140);
+      rCtx.fill();
+      rCtx.stroke();
+
+      rCtx.fillStyle = 'rgba(0, 255, 102, 0.1)';
+      rCtx.strokeStyle = '#00ff66';
+      rCtx.beginPath();
+      rCtx.moveTo(220, 140);
+      rCtx.bezierCurveTo(280, 10, 320, 10, 400, 140);
+      rCtx.fill();
+      rCtx.stroke();
+
+      rCtx.fillStyle = '#ffffff';
+      rCtx.font = '6px "Press Start 2P"';
+      rCtx.fillText("AIGC 平台落地: 90", 20, 40);
+      rCtx.fillText("LLM/多模态交互: 85", 140, 60);
+      rCtx.fillText("0-1 项目交付: 95", 250, 30);
+    }
+
+    function toggleQRModal(show) {
+      sound.click();
+      const modal = document.getElementById('qr-modal');
+      modal.style.display = show ? 'flex' : 'none';
+    }
+
+    function rebootSimulation() {
+      sound.click();
+      location.reload();
+    }
+
+
+    /* =========================================================================
+       等比例视口自适应 (Viewport Scale-to-Fit Controller)
+       ========================================================================= */
+    const viewport = document.getElementById('viewport');
+    function applyViewportScaling() {
+      const windowWidth = window.innerWidth;
+      const windowHeight = window.innerHeight;
+      const scaleX = windowWidth / 1200;
+      const scaleY = windowHeight / 750;
+      const scale = Math.min(scaleX, scaleY, 1);
+      viewport.style.transform = `scale(${scale})`;
+    }
+    
+    window.addEventListener('resize', applyViewportScaling);
+    applyViewportScaling();
+  </script>
+
+</body>
+</html>
